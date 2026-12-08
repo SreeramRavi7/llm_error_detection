@@ -70,6 +70,9 @@ def auc(y, s):
     return roc_auc_score(y[ok], s[ok]) if len(set(y[ok])) == 2 else np.nan
 
 
+LABELS_DIR = None   # set by --labels-dir: take right/wrong from these Phase 1 files instead
+
+
 def load_pair(in_dir, model, ds, probe_file=None):
     se_path = find(in_dir, f"{model}_{ds}_full_se.jsonl")
     pr_path = find(in_dir, probe_file or f"{model}_{ds}_full_probe_scores.jsonl")
@@ -81,6 +84,12 @@ def load_pair(in_dir, model, ds, probe_file=None):
         probe = {r["id"]: r["probe_score"] for r in read_jsonl(pr_path)}
         missing = sum(r["id"] not in probe for r in rows)
         assert missing == 0, f"{pr_path}: {missing} test rows have no probe score"
+    if LABELS_DIR:
+        lab_path = find(LABELS_DIR, f"{model}_{ds}_full.jsonl")
+        if lab_path:
+            lab = {r["id"]: r["correct"] for r in read_jsonl(lab_path)}
+            for r in rows:
+                r["correct"] = lab[r["id"]]
     nan = float("nan")
     y = np.array([1 - r["correct"] for r in rows])
     s = {
@@ -107,7 +116,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--in-dir", default="outputs")
     ap.add_argument("--out-dir", default="results")
+    ap.add_argument("--labels-dir", default=None,
+                    help="regraded Phase 1 .jsonl files (e.g. from regrade_nli.py); overrides right/wrong")
     args = ap.parse_args()
+    global LABELS_DIR
+    LABELS_DIR = args.labels_dir
     os.makedirs(args.out_dir, exist_ok=True)
 
     results = {}
